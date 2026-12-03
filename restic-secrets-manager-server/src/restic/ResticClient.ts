@@ -256,6 +256,11 @@ export interface ResticSnapshot {
   [key: string]: any;
 }
 
+export interface ResticSnapshotListing {
+  initialized: boolean;
+  snapshots: ResticSnapshot[];
+}
+
 export interface ResticConnectionTestResult {
   status: "empty" | "ok" | "error";
   snapshotCount?: number;
@@ -484,10 +489,19 @@ export class ResticClient {
 
   /** True when the repository is initialized (has a config). */
   public async repoInitialized(): Promise<boolean> {
+    return (await this.snapshotsOrUninitialized()).initialized;
+  }
+
+  /**
+   * List the repository snapshots in a single `snapshots --json` call,
+   * reporting whether the repository is initialized. The push path uses
+   * this once instead of a repository check followed by a listing.
+   */
+  public async snapshotsOrUninitialized(): Promise<ResticSnapshotListing> {
     const result = await this.runOperation(
       [...this.baseArgs(), "snapshots", "--json"],
       this.timeouts.snapshotsMs,
-      "repository check",
+      "snapshot listing",
       undefined,
       MAX_SNAPSHOTS_OUTPUT_BYTES,
     );
@@ -495,13 +509,16 @@ export class ResticClient {
       throw snapshotOutputLimitError();
     }
     if (result.code === 0) {
-      return true;
+      return {
+        initialized: true,
+        snapshots: parseSnapshotsOutput(result.stdout),
+      };
     }
     if (isRepoNotInitialized(result)) {
-      return false;
+      return { initialized: false, snapshots: [] };
     }
     throw new Error(
-      `Unable to access the restic repository: ${sanitizeResticError(result)}`,
+      `Unable to list restic snapshots: ${sanitizeResticError(result)}`,
     );
   }
 
@@ -520,25 +537,7 @@ export class ResticClient {
 
   /** List all snapshots of the repository ([] when the repo is not initialized). */
   public async snapshots(): Promise<ResticSnapshot[]> {
-    const result = await this.runOperation(
-      [...this.baseArgs(), "snapshots", "--json"],
-      this.timeouts.snapshotsMs,
-      "snapshot listing",
-      undefined,
-      MAX_SNAPSHOTS_OUTPUT_BYTES,
-    );
-    if (result.truncated) {
-      throw snapshotOutputLimitError();
-    }
-    if (result.code !== 0) {
-      if (isRepoNotInitialized(result)) {
-        return [];
-      }
-      throw new Error(
-        `Unable to list restic snapshots: ${sanitizeResticError(result)}`,
-      );
-    }
-    return parseSnapshotsOutput(result.stdout);
+    return (await this.snapshotsOrUninitialized()).snapshots;
   }
 
   /**

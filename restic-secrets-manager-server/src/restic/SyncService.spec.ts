@@ -75,6 +75,9 @@ function mockClient(
 ): Record<string, jest.Mock> {
   const instance: Record<string, jest.Mock> = {
     snapshots: jest.fn().mockResolvedValue([]),
+    snapshotsOrUninitialized: jest
+      .fn()
+      .mockResolvedValue({ initialized: true, snapshots: [] }),
     // Restores a fixture secret file into the target directory
     restore: jest.fn().mockImplementation(async (_id: string, target: string) => {
       await fse.writeJson(path.join(target, "api.json"), { K1: "v1" });
@@ -83,7 +86,6 @@ function mockClient(
       id,
       time: "2026-02-01T10:00:00Z",
     })),
-    repoInitialized: jest.fn().mockResolvedValue(true),
     init: jest.fn().mockResolvedValue(undefined),
     backup: jest.fn().mockResolvedValue("snapshot-2"),
     ...overrides,
@@ -490,9 +492,10 @@ describe("ResticSyncPull", () => {
 describe("ResticSyncPush", () => {
   it("should record the pushed snapshot and the pushed content hash", async () => {
     mockClient({
-      snapshots: jest.fn().mockResolvedValue([
-        { id: "snapshot-1", time: "2026-01-01T10:00:00Z" },
-      ]),
+      snapshotsOrUninitialized: jest.fn().mockResolvedValue({
+        initialized: true,
+        snapshots: [{ id: "snapshot-1", time: "2026-01-01T10:00:00Z" }],
+      }),
       backup: jest.fn().mockResolvedValue("snapshot-2"),
       snapshot: jest.fn().mockResolvedValue({
         id: "snapshot-2",
@@ -528,9 +531,10 @@ describe("ResticSyncPush", () => {
 
   it("should keep an edit made during the backup visible as a local change", async () => {
     mockClient({
-      snapshots: jest.fn().mockResolvedValue([
-        { id: "snapshot-1", time: "2026-01-01T10:00:00Z" },
-      ]),
+      snapshotsOrUninitialized: jest.fn().mockResolvedValue({
+        initialized: true,
+        snapshots: [{ id: "snapshot-1", time: "2026-01-01T10:00:00Z" }],
+      }),
       backup: jest.fn().mockResolvedValue("snapshot-2"),
       snapshot: jest.fn().mockResolvedValue({
         id: "snapshot-2",
@@ -569,9 +573,10 @@ describe("ResticSyncPush", () => {
 
   it("should abort with 409 when another synchronization moved the state", async () => {
     mockClient({
-      snapshots: jest.fn().mockResolvedValue([
-        { id: "snapshot-1", time: "2026-01-01T10:00:00Z" },
-      ]),
+      snapshotsOrUninitialized: jest.fn().mockResolvedValue({
+        initialized: true,
+        snapshots: [{ id: "snapshot-1", time: "2026-01-01T10:00:00Z" }],
+      }),
       backup: jest.fn().mockResolvedValue("snapshot-2"),
       snapshot: jest.fn().mockResolvedValue({
         id: "snapshot-2",
@@ -603,9 +608,10 @@ describe("ResticSyncPush", () => {
 
   it("should record the snapshot reported by the backup, not a concurrent latest", async () => {
     mockClient({
-      snapshots: jest.fn().mockResolvedValue([
-        { id: "snapshot-1", time: "2026-01-01T10:00:00Z" },
-      ]),
+      snapshotsOrUninitialized: jest.fn().mockResolvedValue({
+        initialized: true,
+        snapshots: [{ id: "snapshot-1", time: "2026-01-01T10:00:00Z" }],
+      }),
       backup: jest.fn().mockResolvedValue("snapshot-2"),
       snapshot: jest.fn().mockResolvedValue({
         id: "snapshot-2",
@@ -638,10 +644,10 @@ describe("ResticSyncPush", () => {
       time: "2026-02-01T10:00:00Z",
     };
     const client = mockClient({
-      snapshots: jest
+      snapshotsOrUninitialized: jest
         .fn()
-        .mockResolvedValueOnce([s1])
-        .mockResolvedValueOnce([s1, s2]),
+        .mockResolvedValue({ initialized: true, snapshots: [s1] }),
+      snapshots: jest.fn().mockResolvedValue([s1, s2]),
       backup: jest.fn().mockResolvedValue(null),
     });
     const dbProject = makeProject();
@@ -663,9 +669,10 @@ describe("ResticSyncPush", () => {
 
   it("should fail without recording state when the created snapshot cannot be identified", async () => {
     mockClient({
-      snapshots: jest.fn().mockResolvedValue([
-        { id: "snapshot-1", time: "2026-01-01T10:00:00Z" },
-      ]),
+      snapshotsOrUninitialized: jest.fn().mockResolvedValue({
+        initialized: true,
+        snapshots: [{ id: "snapshot-1", time: "2026-01-01T10:00:00Z" }],
+      }),
       backup: jest.fn().mockResolvedValue(null),
     });
     const dbProject = makeProject();
@@ -686,9 +693,10 @@ describe("ResticSyncPush", () => {
 
   it("should forward the pushing user to the restic backup", async () => {
     const client = mockClient({
-      snapshots: jest.fn().mockResolvedValue([
-        { id: "snapshot-1", time: "2026-01-01T10:00:00Z" },
-      ]),
+      snapshotsOrUninitialized: jest.fn().mockResolvedValue({
+        initialized: true,
+        snapshots: [{ id: "snapshot-1", time: "2026-01-01T10:00:00Z" }],
+      }),
     });
     const dbProject = makeProject();
     await ResticSyncPush(
@@ -720,10 +728,10 @@ describe("ResticSyncPush", () => {
     // Push A (running first under the queue) lists [s1] and creates s2;
     // push B lists [s1, s2] and creates s3.
     mockClient({
-      snapshots: jest
+      snapshotsOrUninitialized: jest
         .fn()
-        .mockResolvedValueOnce([s1])
-        .mockResolvedValueOnce([s1, s2]),
+        .mockResolvedValueOnce({ initialized: true, snapshots: [s1] })
+        .mockResolvedValueOnce({ initialized: true, snapshots: [s1, s2] }),
       backup: jest
         .fn()
         .mockResolvedValueOnce("snapshot-2")
@@ -779,7 +787,11 @@ describe("ResticSyncPush", () => {
       id: "snapshot-2",
       time: "2026-02-01T10:00:00Z",
     };
-    mockClient({ snapshots: jest.fn().mockResolvedValue([s1, s2]) });
+    mockClient({
+      snapshotsOrUninitialized: jest
+        .fn()
+        .mockResolvedValue({ initialized: true, snapshots: [s1, s2] }),
+    });
 
     const dataApi = makeDataApi({
       ProjectsDataGet: jest.fn(async () => makeProject()),
@@ -799,6 +811,52 @@ describe("ResticSyncPush", () => {
       // The fresh state (snapshot-1) was used, not the stale copy
       expect((e as Error).message).toContain("more recent snapshot");
     }
+  });
+
+  it("should list the repository only once per push", async () => {
+    const client = mockClient();
+    const dbProject = makeProject();
+    const dataApi = makeDataApi({
+      ProjectsDataGet: jest.fn(async () => dbProject),
+    });
+
+    await ResticSyncPush(span(), testConfig(), dbProject, undefined, dataApi);
+
+    expect(client.snapshotsOrUninitialized).toHaveBeenCalledTimes(1);
+    expect(client.snapshots).not.toHaveBeenCalled();
+    expect(client.repoInitialized).toBeUndefined();
+    expect(client.init).not.toHaveBeenCalled();
+  });
+
+  it("should initialize the repository and list once when it is not initialized", async () => {
+    const client = mockClient({
+      snapshotsOrUninitialized: jest
+        .fn()
+        .mockResolvedValue({ initialized: false, snapshots: [] }),
+      backup: jest.fn().mockResolvedValue("snapshot-2"),
+      snapshot: jest.fn().mockResolvedValue({
+        id: "snapshot-2",
+        time: "2026-02-01T10:00:00Z",
+      }),
+    });
+    const dbProject = makeProject();
+    const dataApi = makeDataApi({
+      ProjectsDataGet: jest.fn(async () => dbProject),
+    });
+
+    const result = await ResticSyncPush(
+      span(),
+      testConfig(),
+      dbProject,
+      undefined,
+      dataApi,
+    );
+
+    expect(client.snapshotsOrUninitialized).toHaveBeenCalledTimes(1);
+    expect(client.init).toHaveBeenCalledTimes(1);
+    expect(client.snapshots).not.toHaveBeenCalled();
+    expect(result.snapshotId).toBe("snapshot-2");
+    expect(dataApi.ProjectsDataUpdateSyncState).toHaveBeenCalledTimes(1);
   });
 });
 

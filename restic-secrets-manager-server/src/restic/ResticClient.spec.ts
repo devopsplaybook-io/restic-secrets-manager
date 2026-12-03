@@ -213,6 +213,74 @@ describe("ResticClient snapshots", () => {
   });
 });
 
+describe("ResticClient snapshotsOrUninitialized", () => {
+  it("should return the parsed snapshots of an initialized repository", async () => {
+    const snapshots: ResticSnapshot[] = [
+      { id: "aaaaaaaaaa", time: "2026-01-01T10:00:00Z" },
+      { id: "bbbbbbbbbb", time: "2026-02-01T10:00:00Z" },
+    ];
+    const runner: ResticRunner = async () =>
+      result({ stdout: JSON.stringify(snapshots) });
+    const client = new ResticClient(makeProject(), runner);
+    expect(await client.snapshotsOrUninitialized()).toEqual({
+      initialized: true,
+      snapshots,
+    });
+  });
+
+  it("should report an uninitialized repository with no snapshots", async () => {
+    const runner: ResticRunner = async () =>
+      result({ code: 10, stderr: "Fatal: unable to open config file" });
+    const client = new ResticClient(makeProject(), runner);
+    expect(await client.snapshotsOrUninitialized()).toEqual({
+      initialized: false,
+      snapshots: [],
+    });
+  });
+
+  it("should throw on unexpected failures", async () => {
+    const runner: ResticRunner = async () =>
+      result({ code: 1, stderr: "access denied" });
+    const client = new ResticClient(makeProject(), runner);
+    await expect(client.snapshotsOrUninitialized()).rejects.toThrow(
+      "access denied",
+    );
+  });
+
+  it("should throw when the output cannot be parsed", async () => {
+    const runner: ResticRunner = async () => result({ stdout: "not json" });
+    const client = new ResticClient(makeProject(), runner);
+    await expect(client.snapshotsOrUninitialized()).rejects.toThrow(
+      "Unable to parse restic snapshots output",
+    );
+  });
+
+  it("should reject a truncated listing instead of partial data", async () => {
+    const runner: ResticRunner = async () => result({ truncated: true });
+    const client = new ResticClient(makeProject(), runner);
+    await expect(client.snapshotsOrUninitialized()).rejects.toThrow(
+      "10 MB limit",
+    );
+  });
+
+  it("should bound the listing by the snapshots timeout with the output cap", async () => {
+    const captured: CapturedCall[] = [];
+    const client = new ResticClient(
+      makeProject(),
+      capturingRunner(captured),
+      TEST_TIMEOUTS,
+    );
+    await client.snapshotsOrUninitialized();
+    expect(captured[0].args.slice(-2)).toEqual(["snapshots", "--json"]);
+    expect(captured[0].options).toEqual({
+      timeoutMs: TEST_TIMEOUTS.snapshotsMs,
+      killGraceMs: TEST_TIMEOUTS.killGraceMs,
+      signal: undefined,
+      maxOutputBytes: MAX_SNAPSHOTS_OUTPUT_BYTES,
+    });
+  });
+});
+
 describe("ResticClient backup", () => {
   it("should back up the directory with the manager tag and --json", async () => {
     const captured: { args: string[]; cwd?: string }[] = [];
@@ -448,6 +516,7 @@ describe("ResticClient operation timeouts", () => {
       capturingRunner(captured, { stdout: "[]" }),
     );
     await client.snapshots();
+    await client.snapshotsOrUninitialized();
     await client.repoInitialized();
     await client.snapshot("aaaaaaaaaa");
 
