@@ -384,15 +384,16 @@ async function resticSyncPushUnlocked(
       await writePrivateJson(filePath, secret.data);
     }
 
-    // Initialize the repository when needed
-    const initialized = await client.repoInitialized();
-    if (!initialized) {
+    // List the repository and initialize it when needed in one call: a
+    // fresh repository is empty, so the empty listing is the true state.
+    const listing = await client.snapshotsOrUninitialized();
+    if (!listing.initialized) {
       await client.init();
     }
 
     // Reject the push when the repository holds a snapshot we do not know
     // about (never pulled or more recent than the last synchronization)
-    const snapshots = await client.snapshots();
+    const snapshots = listing.snapshots;
     const knownIds = new Set(snapshots.map((snapshot) => snapshot.id));
     const latest = latestSnapshot(snapshots);
     if (latest) {
