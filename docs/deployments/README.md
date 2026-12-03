@@ -99,9 +99,10 @@ client-supplied `X-Forwarded-For` headers.
   volume when the temp space must be bounded or shared independently.
 - **Resource limits**: restic work is bounded — sync operations are
   serialized per project, every invocation has a timeout, the status cache
-  limits concurrent restic checks and caps queued waiters, and snapshot
-  listings are capped at 10 MB — so the recommended 500m CPU / 500Mi memory
-  limits accommodate typical usage.
+  limits concurrent restic checks and caps queued waiters, each restic
+  output stream is buffered up to 50 MB, and snapshot listings are capped at
+  10 MB — so the recommended 500m CPU / 500Mi memory limits accommodate
+  typical usage.
 - **Container security**: the image runs as non-root (uid/gid `10001`)
   with a read-only root filesystem. The shipped Kubernetes deployment adds
   `runAsNonRoot`, `runAsGroup`/`fsGroup: 10001`, `allowPrivilegeEscalation:

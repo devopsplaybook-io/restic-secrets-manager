@@ -67,6 +67,7 @@ jest.mock("../restic/SyncPreview", () => ({
 jest.mock("../restic/SyncStatusCache", () => ({
   SyncStatusCacheGet: jest.fn(),
   SyncStatusCacheInvalidate: jest.fn(),
+  SyncStatusCacheForget: jest.fn(),
 }));
 
 jest.mock("../restic/SyncNotifications", () => ({
@@ -114,6 +115,7 @@ import {
   ResticSyncPreviewRestoreSnapshot,
 } from "../restic/SyncPreview";
 import {
+  SyncStatusCacheForget,
   SyncStatusCacheGet,
   SyncStatusCacheInvalidate,
 } from "../restic/SyncStatusCache";
@@ -139,6 +141,7 @@ const scopesAddMock = ProjectScopesAdd as jest.Mock;
 const scopesRefreshMock = ProjectScopesRefresh as jest.Mock;
 const cacheGetMock = SyncStatusCacheGet as jest.Mock;
 const cacheInvalidateMock = SyncStatusCacheInvalidate as jest.Mock;
+const cacheForgetMock = SyncStatusCacheForget as jest.Mock;
 const notifyMock = SyncNotificationsNotify as jest.Mock;
 const syncPullMock = ResticSyncPull as jest.Mock;
 const syncPushMock = ResticSyncPush as jest.Mock;
@@ -460,7 +463,7 @@ describe("GET /:id", () => {
 });
 
 describe("DELETE /:id", () => {
-  it("should delete the project transactionally, prune its scopes and invalidate the status cache", async () => {
+  it("should delete the project transactionally, prune its scopes and forget the status cache", async () => {
     dataGetMock.mockResolvedValue(projectFixture({ id: "p1" }));
 
     const res = await fastify.inject({ method: "DELETE", url: "/p1" });
@@ -470,7 +473,8 @@ describe("DELETE /:id", () => {
     expect(dataDeleteMock).toHaveBeenCalledWith(undefined, "p1");
     expect(scopesRemoveMock).toHaveBeenCalledWith("p1");
     expect(scopesPruneMock).toHaveBeenCalledWith(undefined, "p1");
-    expect(cacheInvalidateMock).toHaveBeenCalledWith("p1");
+    expect(cacheForgetMock).toHaveBeenCalledWith("p1");
+    expect(cacheInvalidateMock).not.toHaveBeenCalled();
     expect(scopesRefreshMock).toHaveBeenCalledTimes(1);
   });
 
@@ -483,7 +487,7 @@ describe("DELETE /:id", () => {
     expect(res.statusCode).toBe(200);
     expect(dataDeleteMock).toHaveBeenCalledWith(undefined, "p1");
     expect(scopesRemoveMock).toHaveBeenCalledWith("p1");
-    expect(cacheInvalidateMock).toHaveBeenCalledWith("p1");
+    expect(cacheForgetMock).toHaveBeenCalledWith("p1");
   });
 
   it("should not delete anything when the project does not exist", async () => {
@@ -493,6 +497,7 @@ describe("DELETE /:id", () => {
 
     expect(res.statusCode).toBe(404);
     expect(dataDeleteMock).not.toHaveBeenCalled();
+    expect(cacheForgetMock).not.toHaveBeenCalled();
     expect(scopesRefreshMock).not.toHaveBeenCalled();
   });
 

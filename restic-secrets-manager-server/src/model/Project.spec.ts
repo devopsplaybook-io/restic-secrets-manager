@@ -197,7 +197,7 @@ describe("Project lastSyncContentHash", () => {
     expect(project?.lastSyncContentHash).toBe("");
   });
 
-  it("should round-trip the content hash in JSON forms", () => {
+  it("should round-trip the content hash in JSON but withhold it from the transport", () => {
     const project = Project.fromJson({
       name: "Test",
       s3Endpoint: "e",
@@ -206,7 +206,7 @@ describe("Project lastSyncContentHash", () => {
     }) as Project;
     expect(project.lastSyncContentHash).toBe("abc123");
     expect(project.toJson().lastSyncContentHash).toBe("abc123");
-    expect(project.toTransportJson().lastSyncContentHash).toBe("abc123");
+    expect(project.toTransportJson().lastSyncContentHash).toBeUndefined();
   });
 });
 
@@ -224,6 +224,7 @@ describe("Project toTransportJson", () => {
     expect(transport.s3AccessKeyId).toBeUndefined();
     expect(transport.s3SecretAccessKey).toBeUndefined();
     expect(transport.resticPassword).toBeUndefined();
+    expect(transport.lastSyncContentHash).toBeUndefined();
     expect(transport.repositoryUrl).toBe(
       "s3:https://s3.example.com/bucket/test",
     );
