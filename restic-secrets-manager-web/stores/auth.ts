@@ -88,19 +88,27 @@ export const useAuthStore = defineStore("auth", {
 
     async login(name: string, password: string) {
       const res = await api.post("/users/session", { name, password });
+      const rawUser = res.data.user;
       this.token = res.data.token;
-      this.user = res.data.user;
+      // Normalize the server transport user ({ id, name, role, scopes }) to the
+      // canonical { userId, name, role, scopes } shape written by `init()`.
+      this.user = {
+        userId: rawUser?.id,
+        name: rawUser?.name,
+        role: rawUser?.role,
+        scopes: rawUser?.scopes ?? [],
+      };
       try {
         this.expiresAt = jwtDecode<JwtPayload>(this.token).exp * 1000;
       } catch {
         this.expiresAt = 0;
       }
       localStorage.setItem("token", res.data.token);
-      localStorage.setItem("user", JSON.stringify(res.data.user));
+      localStorage.setItem("user", JSON.stringify(this.user));
       // The sessionStorage draft is always cleared at login; only a draft
       // captured for this same user is kept in memory for the restore offer.
       this.pendingDraft = takeSecretDraftForUser(
-        String(res.data.user?.id ?? ""),
+        String(rawUser?.id ?? ""),
       );
       return res.data;
     },

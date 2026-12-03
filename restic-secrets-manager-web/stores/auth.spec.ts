@@ -34,6 +34,24 @@ function validPayload(): Record<string, unknown> {
   };
 }
 
+// Canonical store shape, built from the JWT claims by `init()`.
+const canonicalUser = {
+  userId: "user-1",
+  name: "alice",
+  role: "admin",
+  scopes: ["project:p1"],
+};
+
+// Raw transport user returned by POST /users/session.
+function transportUser() {
+  return {
+    id: "user-1",
+    name: "alice",
+    role: "admin",
+    scopes: ["project:p1"],
+  };
+}
+
 function sampleDraft(userId: string): SecretDraft {
   return {
     projectId: "p1",
@@ -58,12 +76,10 @@ describe("useAuthStore.init", () => {
     store.init();
     expect(store.isAuthenticated).toBe(true);
     expect(store.isAdmin).toBe(true);
-    expect(store.user).toEqual({
-      userId: "user-1",
-      name: "alice",
-      role: "admin",
-      scopes: ["project:p1"],
-    });
+    expect(store.user).toEqual(canonicalUser);
+    expect(JSON.parse(localStorage.getItem("user") as string)).toEqual(
+      canonicalUser,
+    );
     expect(store.initialized).toBe(true);
   });
 
@@ -115,9 +131,9 @@ describe("useAuthStore.init", () => {
 });
 
 describe("useAuthStore.login / logout", () => {
-  it("should store the token and the user on login", async () => {
+  it("should store the token and the normalized user on login", async () => {
     apiMock.post.mockResolvedValue({
-      data: { token: "tok-1", user: { name: "alice", role: "admin" } },
+      data: { token: "tok-1", user: transportUser() },
     });
     const store = useAuthStore();
     await store.login("alice", "secret");
@@ -127,8 +143,49 @@ describe("useAuthStore.login / logout", () => {
     });
     expect(store.token).toBe("tok-1");
     expect(localStorage.getItem("token")).toBe("tok-1");
+    expect(store.user).toEqual(canonicalUser);
     expect(localStorage.getItem("user")).toBe(
-      JSON.stringify({ name: "alice", role: "admin" }),
+      JSON.stringify(canonicalUser),
+    );
+  });
+
+  it("should keep the canonical user shape after login and a later init", async () => {
+    const token = makeToken({
+      ...validPayload(),
+      role: "user",
+    });
+    apiMock.post.mockResolvedValue({
+      data: {
+        token,
+        user: {
+          id: "user-1",
+          name: "alice",
+          role: "user",
+          scopes: ["project:p1"],
+        },
+      },
+    });
+    const expected = {
+      userId: "user-1",
+      name: "alice",
+      role: "user",
+      scopes: ["project:p1"],
+    };
+
+    const store = useAuthStore();
+    await store.login("alice", "secret");
+    expect(store.user).toEqual(expected);
+    expect(JSON.parse(localStorage.getItem("user") as string)).toEqual(
+      expected,
+    );
+
+    // Simulate an app reload: fresh store state read back from localStorage
+    setActivePinia(createPinia());
+    const reloaded = useAuthStore();
+    reloaded.init();
+    expect(reloaded.user).toEqual(expected);
+    expect(JSON.parse(localStorage.getItem("user") as string)).toEqual(
+      expected,
     );
   });
 
@@ -137,7 +194,7 @@ describe("useAuthStore.login / logout", () => {
     apiMock.post.mockResolvedValue({
       data: {
         token: makeToken({ ...validPayload(), exp }),
-        user: { name: "alice", role: "admin" },
+        user: transportUser(),
       },
     });
     const store = useAuthStore();
