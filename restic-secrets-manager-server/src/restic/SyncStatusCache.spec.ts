@@ -5,6 +5,7 @@ import { ResticSyncError } from "./ResticErrors";
 import { SyncStatusResult } from "./SyncService";
 import {
   StatusRunner,
+  SyncStatusCacheForget,
   SyncStatusCacheGet,
   SyncStatusCacheInvalidate,
 } from "./SyncStatusCache";
@@ -361,5 +362,90 @@ describe("SyncStatusCacheGet", () => {
     const abortListeners = spy.mock.calls.filter(([type]) => type === "abort");
     expect(abortListeners).toHaveLength(1);
     spy.mockRestore();
+  });
+});
+
+describe("SyncStatusCacheForget", () => {
+  it("should forget the cached result", async () => {
+    const runner = jest.fn().mockResolvedValue(result());
+    const project = makeProject("forget-cache");
+
+    await SyncStatusCacheGet(context, project, configFor(), {
+      statusRunner: runner as StatusRunner,
+    });
+    SyncStatusCacheForget(project.id);
+    await SyncStatusCacheGet(context, project, configFor(), {
+      statusRunner: runner as StatusRunner,
+    });
+
+    expect(runner).toHaveBeenCalledTimes(2);
+  });
+
+  it("should abort an in-flight run and let a new one start", async () => {
+    const runner = jest.fn(
+      (_context: Span, _project: Project, signal?: AbortSignal) =>
+        new Promise<SyncStatusResult>((_resolve, reject) => {
+          signal?.addEventListener("abort", () =>
+            reject(new ResticSyncError("cancelled", 499)),
+          );
+        }),
+    );
+    const project = makeProject("forget-inflight");
+
+    const pending = SyncStatusCacheGet(context, project, configFor(), {
+      statusRunner: runner as StatusRunner,
+    });
+    await delay(5);
+    SyncStatusCacheForget(project.id);
+    await expect(pending).rejects.toMatchObject({ statusCode: 499 });
+    await delay(5);
+
+    const retryRunner = jest.fn().mockResolvedValue(result());
+    await SyncStatusCacheGet(context, project, configFor(), {
+      statusRunner: retryRunner as StatusRunner,
+    });
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(retryRunner).toHaveBeenCalledTimes(1);
+  });
+
+  it("should clear the cache, in-flight and generation maps", async () => {
+    const project = makeProject("forget-all-maps");
+    const config = configFor({ SYNC_STATUS_CACHE_TTL_MS: 5 });
+    const firstRunner = jest.fn().mockResolvedValue(result());
+    const backgroundRunner = jest.fn(
+      (_context: Span, _project: Project, signal?: AbortSignal) =>
+        new Promise<SyncStatusResult>((_resolve, reject) => {
+          signal?.addEventListener("abort", () =>
+            reject(new ResticSyncError("cancelled", 499)),
+          );
+        }),
+    );
+
+    // A generation entry and a cached entry.
+    SyncStatusCacheInvalidate(project.id);
+    await SyncStatusCacheGet(context, project, config, {
+      statusRunner: firstRunner as StatusRunner,
+    });
+    // Expire the entry, then read it to start a background refresh that
+    // registers an in-flight run.
+    await delay(20);
+    await SyncStatusCacheGet(context, project, config, {
+      statusRunner: backgroundRunner as StatusRunner,
+    });
+    await delay(5);
+    expect(backgroundRunner).toHaveBeenCalledTimes(1);
+
+    const deleteSpy = jest.spyOn(Map.prototype, "delete");
+    try {
+      SyncStatusCacheForget(project.id);
+      expect(new Set(deleteSpy.mock.contexts).size).toBe(3);
+      for (const call of deleteSpy.mock.calls) {
+        expect(call[0]).toBe(project.id);
+      }
+    } finally {
+      deleteSpy.mockRestore();
+    }
+    // Let the aborted background run release its concurrency slot.
+    await delay(5);
   });
 });

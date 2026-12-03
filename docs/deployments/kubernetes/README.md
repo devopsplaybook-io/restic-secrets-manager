@@ -32,7 +32,10 @@ false` and `seccompProfile: RuntimeDefault`. `TMP_DIR` and the disposable
 restic cache (`RESTIC_CACHE_DIR`) live on a memory-backed `emptyDir` mounted
 at `/tmp`, so plaintext secret working directories never reach the node's
 writable layer. The `256Mi` `sizeLimit` counts against the container memory
-limit (`500Mi`): raise both when a repository cache needs more room.
+limit (`500Mi`): raise both when a repository cache needs more room. The server
+caps each restic output stream at 50 MB (10 MB for snapshot listings) and stops
+a run that exceeds it, so buffered output plus this tmpfs stays within the
+`500Mi` limit.
 
 The `/data` PVC is made writable by uid/gid `10001` through
 `fsGroup: 10001` (`fsGroupChangePolicy: OnRootMismatch`). Storage classes or

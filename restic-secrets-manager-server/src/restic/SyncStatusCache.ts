@@ -289,7 +289,8 @@ function joinRun(
  * interested caller remains, releasing its concurrency slot. Sync
  * operations must invalidate the entry through
  * {@link SyncStatusCacheInvalidate}: an in-flight run is aborted and can no
- * longer repopulate the cache.
+ * longer repopulate the cache. A deleted project must instead be forgotten
+ * through {@link SyncStatusCacheForget}, which drops every entry.
  */
 export async function SyncStatusCacheGet(
   context: Span,
@@ -340,6 +341,21 @@ function runnerFor(
 export function SyncStatusCacheInvalidate(projectId: string): void {
   cache.delete(projectId);
   generations.set(projectId, generationOf(projectId) + 1);
+  const run = inFlight.get(projectId);
+  if (run) {
+    inFlight.delete(projectId);
+    run.controller.abort();
+  }
+}
+
+/**
+ * Forgets every cached status of a deleted project. IDs are never reused, so
+ * the generation entry can be dropped (an aborted in-flight run cannot
+ * repopulate the cache) instead of bumped.
+ */
+export function SyncStatusCacheForget(projectId: string): void {
+  cache.delete(projectId);
+  generations.delete(projectId);
   const run = inFlight.get(projectId);
   if (run) {
     inFlight.delete(projectId);

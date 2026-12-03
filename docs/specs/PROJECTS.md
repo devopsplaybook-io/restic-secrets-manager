@@ -27,6 +27,7 @@ Each project is defined with the settings required to connect to a restic reposi
 - [x] Projects can be deleted by admins (deleting also deletes the project secrets from the application database; the restic repository is left untouched)
 - [x] Project deletion and the deletion of all its secrets run in one database transaction: a failed deletion leaves the project and its secrets intact. A `ON DELETE CASCADE` foreign key backs the guarantee (enforced on SQLite too) and the migration removes legacy orphan secrets
 - [x] Deleting a project also removes its access scope from the stored user records (best effort: a failed prune never fails the completed deletion)
+- [x] Deleting a project forgets its cached sync status (cache, in-flight run and generation entries)
 - [x] A project's access scope reaches every replica: immediately on the replica that created or deleted it, and within 30 seconds elsewhere (documented multi-replica refresh window)
 - [x] Projects can never be updated: settings are immutable after creation
 
@@ -50,6 +51,7 @@ Each project is defined with the settings required to connect to a restic reposi
 - [x] Snapshot history is paginated with `limit` (default 50, maximum 200) and a `before` cursor, answering `{snapshots, hasMore, nextBefore}`; invalid input answers HTTP 400
 - [x] Snapshot recency is compared as parsed timestamps (epoch milliseconds, so timezone offsets and sub-second precision count), not as strings; an unparsable time sorts as older, and the snapshot id breaks exact ties
 - [x] Project deletion takes the project write lock, so it cannot interleave with a synchronization or a secret write; the deletion and its secret cascade remain one transaction, and a request that lost the race answers 404
+- [x] The project transport never exposes the synchronized content hash; it is used server-side only
 
 ## Visibility
 
@@ -59,4 +61,4 @@ Each project is defined with the settings required to connect to a restic reposi
 - [x] Users without access to any project see an empty list
 - [x] Project-scoped routes authorize the caller before loading the project: a caller without access receives `403` for both existing and missing project ids (no existence oracle), while admins still receive `404` for a missing project
 
-Last spec review: 2026-11-03
+Last spec review: 2026-12-03

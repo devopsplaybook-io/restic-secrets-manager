@@ -184,7 +184,10 @@ export class Project {
     };
   }
 
-  /** Transport JSON: sensitive repository settings are never exposed. */
+  /**
+   * Transport JSON: sensitive repository settings are never exposed, and the
+   * synchronized content hash stays server-only.
+   */
   public toTransportJson(): Record<string, unknown> {
     return {
       id: this.id,
@@ -198,7 +201,6 @@ export class Project {
       repositoryUrl: this.repositoryUrl(),
       lastSyncSnapshotId: this.lastSyncSnapshotId,
       lastSyncSnapshotTime: this.lastSyncSnapshotTime,
-      lastSyncContentHash: this.lastSyncContentHash,
       dateCreated: this.dateCreated,
     };
   }

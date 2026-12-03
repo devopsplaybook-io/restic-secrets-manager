@@ -79,6 +79,7 @@ Each project holds a set of named secrets. A secret is the equivalent of one JSO
 - [x] Aborted and failed status runs are never cached, and an invalidated project cannot be repopulated by a run that started before the invalidation
 - [x] The snapshot history is paginated: `limit` (default 50, maximum 200) and a `before` snapshot-id cursor return `{snapshots, hasMore, nextBefore}`; an invalid limit answers 400 `INVALID_SNAPSHOT_LIMIT` and an unknown cursor 400 `INVALID_SNAPSHOT_CURSOR`
 - [x] Snapshot listings are capped at 10 MB of restic output and report an explicit error instead of returning truncated data
+- [x] Each restic output stream is buffered up to 50 MB (`MAX_OUTPUT_BYTES`); exceeding the cap stops the invocation and reports an explicit error instead of truncated data (bounds memory under the 500Mi deployment limit)
 - [x] Synchronization operations (pull, push, restore, discard and previews) are serialized per project across replicas with a PostgreSQL advisory lock in addition to the in-process queue; SQLite deployments remain single-replica
 - [x] Temporary restic working directories are created with mode `0700` and the secret files inside with mode `0600`; stale `restic-secrets-manager-*` directories older than 24 hours are removed at startup (a private tmpfs `TMP_DIR` is recommended so plaintext never reaches persistent disk)
 - [x] Unexpected synchronization failures never return the raw internal message: the server logs the detail (stack only, no request body, credentials or secret payloads) with a correlation id and answers a generic HTTP 500 `INTERNAL_ERROR` carrying that id; `ResticSyncError` messages that are intentionally user-facing are unchanged
@@ -95,4 +96,4 @@ Each project holds a set of named secrets. A secret is the equivalent of one JSO
 - [x] Notification failures never fail the synchronization and notification payloads never contain secret values
 - [x] Notification endpoint/token changes in `config.json` are applied on reload without a restart: re-initializing replaces the single notifications client
 
-Last spec review: 2026-11-03
+Last spec review: 2026-12-03

@@ -40,6 +40,11 @@ export type ResticRunner = (
   options?: ResticRunOptions,
 ) => Promise<ResticCommandResult>;
 
+// Per-stream cap: stdout and stderr can buffer ~100 MB worst case together,
+// which together with the 256 Mi memory-backed /tmp stays inside the 500Mi
+// container limit of the deployment. Exceeding a cap stops the process and
+// surfaces an explicit error; snapshot listings use the lower
+// MAX_SNAPSHOTS_OUTPUT_BYTES.
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 const DEFAULT_KILL_GRACE_MS = 5_000;
 
@@ -108,8 +113,8 @@ export function buildResticEnv(
 /**
  * Snapshot listings are parsed as a whole and served by the history and
  * status hot paths: their output is capped lower than other operations so a
- * huge repository cannot pressure the container's memory limit. Exceeding
- * the cap is reported as an error, never as truncated data.
+ * huge repository cannot pressure the container's 500Mi memory limit.
+ * Exceeding the cap is reported as an error, never as truncated data.
  */
 export const MAX_SNAPSHOTS_OUTPUT_BYTES = 10 * 1024 * 1024;
 

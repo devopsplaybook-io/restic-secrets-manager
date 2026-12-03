@@ -90,7 +90,10 @@ spec:
         # tmpfs for the temporary restic working directories: plaintext
         # secrets never reach the node's writable layer. The sizeLimit counts
         # against the container memory limit (256Mi leaves headroom in 500Mi);
-        # raise both when a repository cache needs more than that.
+        # raise both when a repository cache needs more than that. The server
+        # caps each restic output stream at 50 MB (10 MB for snapshot
+        # listings) and stops a run that exceeds it, so buffered output plus
+        # this tmpfs stays inside the 500Mi limit.
         - name: tmp
           emptyDir:
             medium: Memory

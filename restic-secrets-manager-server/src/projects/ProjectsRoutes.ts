@@ -45,6 +45,7 @@ import {
   ResticSyncPreviewRestoreSnapshot,
 } from "../restic/SyncPreview";
 import {
+  SyncStatusCacheForget,
   SyncStatusCacheGet,
   SyncStatusCacheInvalidate,
 } from "../restic/SyncStatusCache";
@@ -290,7 +291,7 @@ export class ProjectsRoutes {
           }
           await ProjectsDataDeleteCascade(span, fresh.id);
           ProjectScopesRemove(fresh.id);
-          SyncStatusCacheInvalidate(fresh.id);
+          SyncStatusCacheForget(fresh.id);
           try {
             await ProjectScopesPruneFromUsers(span, fresh.id);
           } catch (e) {
