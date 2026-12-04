@@ -34,9 +34,12 @@ export function inlineScriptHashes(html: string): string[] {
 export function buildContentSecurityPolicy(
   scriptHashes: string[] = [],
 ): string {
+  // CSP hash sources are quoted expressions ('sha256-...'); an unquoted hash
+  // is an invalid source that the browser ignores, blocking the bootstrap.
+  const quotedHashes = scriptHashes.map((hash) => `'${hash}'`);
   return [
     "default-src 'self'",
-    ["script-src", "'self'", ...scriptHashes].join(" "),
+    ["script-src", "'self'", ...quotedHashes].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
