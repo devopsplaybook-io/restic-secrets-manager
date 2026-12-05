@@ -23,9 +23,18 @@ describe("buildContentSecurityPolicy", () => {
 
   it("pins the supplied inline-script hashes on script-src", () => {
     const csp = buildContentSecurityPolicy(["sha256-abc", "sha256-def"]);
-    expect(csp).toContain("script-src 'self' sha256-abc sha256-def");
+    expect(csp).toContain("script-src 'self' 'sha256-abc' 'sha256-def'");
     // Scripts never rely on unsafe-inline
     expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+  });
+
+  it("quotes every hash source (CSP ignores unquoted hashes)", () => {
+    const csp = buildContentSecurityPolicy(["sha256-abc"]);
+    const directive = csp
+      .split("; ")
+      .find((part) => part.startsWith("script-src "));
+    expect(directive).toBe("script-src 'self' 'sha256-abc'");
+    expect(directive).not.toMatch(/(^|\s)sha256-/);
   });
 });
 
@@ -93,7 +102,7 @@ describe("registerSecurityHeaders", () => {
       .update(inline, "utf8")
       .digest("base64");
     expect(res.headers["content-security-policy"]).toContain(
-      `sha256-${expected}`,
+      `'sha256-${expected}'`,
     );
   });
 
