@@ -130,7 +130,9 @@ function snapshotOutputLimitError(): Error {
 /**
  * Default runner: spawns the restic binary and bounds it in time. On timeout
  * or abort the process receives SIGTERM and, if it has not exited after the
- * kill grace, SIGKILL: no restic process is left behind.
+ * kill grace, SIGKILL: no restic process is left behind. When signalling is
+ * not permitted by the runtime (kill answers EACCES), the run still settles
+ * with its timeout/abort outcome instead of hanging or throwing.
  */
 export function defaultResticRunner(
   command: string,
@@ -140,6 +142,13 @@ export function defaultResticRunner(
   options: ResticRunOptions = {},
 ): Promise<ResticCommandResult> {
   return new Promise((resolve) => {
+    // Never spawn for an already-aborted request: there is no consumer left
+    // and the process could not even be signalled on restricted runtimes.
+    if (options.signal?.aborted) {
+      resolve({ code: 1, stdout: "", stderr: "", aborted: true });
+      return;
+    }
+
     const child = childProcess.spawn(command, args, {
       env,
       cwd,
@@ -176,30 +185,66 @@ export function defaultResticRunner(
       settled = true;
       clearTimers();
       options.signal?.removeEventListener("abort", onAbort);
+      // A child we gave up signalling must not keep buffering into this run.
+      if (child.exitCode === null && child.signalCode === null) {
+        child.stdout?.removeAllListeners();
+        child.stderr?.removeAllListeners();
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        child.unref();
+      }
       resolve({ code, stdout, stderr, timedOut, aborted, truncated });
     };
 
-    const terminate = () => {
-      if (child.exitCode !== null || child.signalCode !== null) {
-        return;
+    const signalChild = (signal: NodeJS.Signals): boolean => {
+      try {
+        return child.kill(signal);
+      } catch {
+        // Some sandboxed runtimes deny signalling child processes.
+        return false;
       }
-      child.kill("SIGTERM");
+    };
+
+    // Returns false when the process cannot be signalled at all.
+    const terminate = (): boolean => {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        return true;
+      }
+      if (!signalChild("SIGTERM")) {
+        // None of the signals will be permitted: give the caller its outcome
+        // instead of waiting forever for a process we cannot stop.
+        return signalChild("SIGKILL");
+      }
       if (!killTimer) {
         killTimer = setTimeout(
           () => {
             if (child.exitCode === null && child.signalCode === null) {
-              child.kill("SIGKILL");
+              signalChild("SIGKILL");
             }
           },
           options.killGraceMs ?? DEFAULT_KILL_GRACE_MS,
         );
         killTimer.unref?.();
       }
+      return true;
+    };
+
+    // Stops the child for the given outcome, settling immediately when the
+    // process cannot be signalled.
+    const stopFor = (mark: () => void) => {
+      if (settled) {
+        return;
+      }
+      mark();
+      if (!terminate()) {
+        settle(1);
+      }
     };
 
     const onAbort = () => {
-      aborted = true;
-      terminate();
+      stopFor(() => {
+        aborted = true;
+      });
     };
 
     if (options.signal) {
@@ -213,34 +258,37 @@ export function defaultResticRunner(
     const timeoutTimer =
       options.timeoutMs && options.timeoutMs > 0
         ? setTimeout(() => {
-            timedOut = true;
-            terminate();
+            stopFor(() => {
+              timedOut = true;
+            });
           }, options.timeoutMs)
         : undefined;
     timeoutTimer?.unref?.();
 
     child.stdout?.on("data", (chunk: Buffer) => {
-      if (truncated) {
+      if (truncated || settled) {
         return;
       }
       stdoutBytes += chunk.length;
       if (stdoutBytes > maxOutputBytes) {
         // Never hand truncated output to a parser: stop the process and let
         // the caller surface an explicit error.
-        truncated = true;
-        terminate();
+        stopFor(() => {
+          truncated = true;
+        });
         return;
       }
       stdout += chunk.toString();
     });
     child.stderr?.on("data", (chunk: Buffer) => {
-      if (truncated) {
+      if (truncated || settled) {
         return;
       }
       stderrBytes += chunk.length;
       if (stderrBytes > maxOutputBytes) {
-        truncated = true;
-        terminate();
+        stopFor(() => {
+          truncated = true;
+        });
         return;
       }
       stderr += chunk.toString();

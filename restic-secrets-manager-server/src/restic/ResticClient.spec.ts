@@ -1,3 +1,4 @@
+import * as childProcess from "child_process";
 import * as fse from "fs-extra";
 import * as os from "os";
 import * as path from "path";
@@ -567,13 +568,30 @@ describe("ResticClient operation timeouts", () => {
 });
 
 describe("defaultResticRunner process control", () => {
+  // Sandboxed runtimes may deny signalling child processes (kill EACCES).
+  // The runner degrades gracefully there, but these assertions require real
+  // process control, so they only run where signalling is permitted.
+  const signallingPermitted = ((): boolean => {
+    const probe = childProcess.spawn(process.execPath, ["-e", "setTimeout(() => {}, 100)"], {
+      stdio: "ignore",
+    });
+    try {
+      probe.kill("SIGTERM");
+      return true;
+    } catch {
+      probe.unref();
+      return false;
+    }
+  })();
+  const itProcessControl = signallingPermitted ? it : it.skip;
+
   const hangingScript = (pidFile: string) => `
     process.on("SIGTERM", () => {});
     require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
     setInterval(() => {}, 1000);
   `;
 
-  it("should SIGKILL a process ignoring SIGTERM and leave no orphan", async () => {
+  itProcessControl("should SIGKILL a process ignoring SIGTERM and leave no orphan", async () => {
     const pidFile = path.join(
       os.tmpdir(),
       `rsm-restic-hang-${Date.now()}-${Math.random()}.pid`,
@@ -598,7 +616,7 @@ describe("defaultResticRunner process control", () => {
     }
   });
 
-  it("should kill the process when the abort signal fires", async () => {
+  itProcessControl("should kill the process when the abort signal fires", async () => {
     const pidFile = path.join(
       os.tmpdir(),
       `rsm-restic-abort-${Date.now()}-${Math.random()}.pid`,
@@ -628,7 +646,7 @@ describe("defaultResticRunner process control", () => {
       process.execPath,
       [
         "-e",
-        'process.stdout.write("x".repeat(8192)); setInterval(() => {}, 1000);',
+        'process.stdout.write("x".repeat(8192)); setTimeout(() => process.exit(0), 300);',
       ],
       process.env,
       undefined,
@@ -637,6 +655,54 @@ describe("defaultResticRunner process control", () => {
     expect(outcome.truncated).toBe(true);
     expect(outcome.timedOut).toBe(false);
     expect(outcome.stdout.length).toBe(0);
+  });
+
+  it("should not spawn a process for an already-aborted signal", async () => {
+    const pidFile = path.join(
+      os.tmpdir(),
+      `rsm-restic-preabort-${Date.now()}-${Math.random()}.pid`,
+    );
+    const controller = new AbortController();
+    controller.abort();
+    try {
+      const outcome = await defaultResticRunner(
+        process.execPath,
+        [
+          "-e",
+          `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
+        ],
+        process.env,
+        undefined,
+        { timeoutMs: 10_000, signal: controller.signal },
+      );
+      expect(outcome.aborted).toBe(true);
+      expect(await fse.pathExists(pidFile)).toBe(false);
+    } finally {
+      await fse.remove(pidFile);
+    }
+  });
+
+  it("should settle when the runtime denies signalling the child", async () => {
+    const originalKill = childProcess.ChildProcess.prototype.kill;
+    (childProcess.ChildProcess.prototype as any).kill = () => {
+      const error: NodeJS.ErrnoException = new Error("kill EACCES");
+      error.code = "EACCES";
+      throw error;
+    };
+    try {
+      const startedAt = Date.now();
+      const outcome = await defaultResticRunner(
+        process.execPath,
+        ["-e", "setTimeout(() => {}, 300)"],
+        process.env,
+        undefined,
+        { timeoutMs: 50, killGraceMs: 10 },
+      );
+      expect(outcome.timedOut).toBe(true);
+      expect(Date.now() - startedAt).toBeLessThan(1_000);
+    } finally {
+      (childProcess.ChildProcess.prototype as any).kill = originalKill;
+    }
   });
 });
 
