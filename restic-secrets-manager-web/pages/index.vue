@@ -614,7 +614,7 @@ async function onHistoryRestored() {
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
   gap: var(--space-md);
 }
 
@@ -622,11 +622,15 @@ async function onHistoryRestored() {
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   gap: var(--space-sm);
+  min-width: 0;
+  /* The card can be narrower than the action row needs; let the actions
+     reflow based on the card width instead of overflowing it */
+  container-type: inline-size;
 }
 
 .project-card > header {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
 
@@ -635,6 +639,7 @@ async function onHistoryRestored() {
   color: var(--color-text);
   text-decoration: none;
   font-size: var(--text-lg);
+  overflow-wrap: anywhere;
 }
 .project-name:hover {
   color: var(--color-primary);
@@ -646,13 +651,17 @@ async function onHistoryRestored() {
 
 .project-card > footer {
   display: grid;
+  /* article > footer flows its children into columns (badges and metadata);
+     the card stacks them instead */
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
   align-content: start;
 }
 
 .footer-meta {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
 
@@ -747,6 +756,14 @@ async function onHistoryRestored() {
   display: grid;
   grid-template-columns: 1fr 1fr auto auto;
   gap: var(--space-xs);
+}
+
+/* Four actions on one row get cramped below ~420px inside the card; two
+   columns keep them readable without overflowing the card */
+@container (max-width: 419px) {
+  .sync-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .outline-link {
