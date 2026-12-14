@@ -39,6 +39,7 @@ describe("registerStaticFiles", () => {
     );
     fs.mkdirSync(path.join(webRoot, "_nuxt"));
     fs.writeFileSync(path.join(webRoot, "_nuxt", "entry.a1b2c3.js"), "");
+    fs.writeFileSync(path.join(webRoot, ".env"), "SECRET=1");
 
     app = Fastify();
     await registerStaticFiles(app, webRoot);
@@ -68,5 +69,12 @@ describe("registerStaticFiles", () => {
     expect(res.headers["cache-control"]).toBe(
       "public, max-age=86400, immutable",
     );
+  });
+
+  // @fastify/static 11 switched the `dotfiles` default from "allow" to
+  // "ignore"; the generated web root ships no dotfile, so nothing is lost.
+  it("does not serve dotfiles from the web root", async () => {
+    const res = await app.inject({ method: "GET", url: "/.env" });
+    expect(res.statusCode).toBe(404);
   });
 });

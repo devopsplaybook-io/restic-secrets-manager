@@ -67,7 +67,7 @@ beforeAll(() => {
 });
 
 describe("database migrations", () => {
-  it("should apply every migration up to init-0012 on SQLite", async () => {
+  it("should apply every migration up to init-0013 on SQLite", async () => {
     await inTempDataDir(async (dataDir) => {
       await SqlDbUtilsInit(
         fakeSpan(),
@@ -102,7 +102,13 @@ describe("database migrations", () => {
             index.unique === 0,
         ),
       ).toBe(true);
-      expect(dbVersion(db)).toBe(12);
+      const partial = db
+        .prepare(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'users_login_codes_previous_code_hash'",
+        )
+        .get() as any;
+      expect(partial.sql).toContain('"previousCodeHash" IS NOT NULL');
+      expect(dbVersion(db)).toBe(13);
     });
   });
 
@@ -248,5 +254,16 @@ describe("database migrations", () => {
       expect(sql).toContain('"users_login_codes_code_hash"');
       expect(sql).toContain('"users_login_codes_status_expires"');
     }
+  });
+
+  it("should ship the login-code previousCodeHash index on both database types", async () => {
+    const statement =
+      'CREATE INDEX IF NOT EXISTS "users_login_codes_previous_code_hash" ON "users_login_codes" ("previousCodeHash") WHERE "previousCodeHash" IS NOT NULL;';
+    expect(
+      await fse.readFile(path.join(SQL_DIR, "sqlite/init-0013.sql"), "utf-8"),
+    ).toContain(statement);
+    expect(
+      await fse.readFile(path.join(SQL_DIR, "postgres/init-0013.sql"), "utf-8"),
+    ).toContain(statement);
   });
 });
