@@ -11,7 +11,10 @@ import {
 import type { StandardLogger, StandardTracer } from "@devopsplaybook.io/otel-utils";
 import { DbUtilsGetDatabase, DbUtilsSetOTel } from "../utils-std-ts/DbUtils";
 import { DbInit } from "../utils-std-ts/DbInit";
-import { AuthWiringSetOTel } from "./AuthWiring";
+import {
+  AuthWiringSetOTel,
+  UsersRoutesOptionsBuild,
+} from "./AuthWiring";
 
 const mockTracer = {
   startSpan: jest.fn(() => ({
@@ -101,7 +104,10 @@ beforeEach(async () => {
   );
 
   app = Fastify();
-  await app.register(new UsersRoutes().getRoutes, { prefix: "/api/users" });
+  await app.register(
+    (instance) => new UsersRoutes().getRoutes(instance, UsersRoutesOptionsBuild()),
+    { prefix: "/api/users" },
+  );
   await app.ready();
 
   const created = await app.inject({
@@ -138,7 +144,7 @@ describe("login with a code (enabled, password step-up)", () => {
       available: true,
       codeLength: 8,
       rotationSeconds: 30,
-      graceSeconds: 60,
+      graceSeconds: 30,
       ttlSeconds: 300,
       pollIntervalMs: 2000,
       approveRequiresPassword: true,
