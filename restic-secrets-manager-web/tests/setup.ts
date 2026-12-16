@@ -7,7 +7,13 @@ import {
   ref,
   watch,
 } from "vue";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
+import { clearConfigEnvironment } from "@devopsplaybook.io/common-utils/test-environment";
+
+clearConfigEnvironment();
+beforeEach(() => {
+  clearConfigEnvironment();
+});
 
 /**
  * Stand-ins for the Nuxt auto-imports and Vue reactivity helpers the pages and

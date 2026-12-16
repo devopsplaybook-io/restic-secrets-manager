@@ -29,7 +29,10 @@ import { SecretsRoutes } from "./secrets/SecretsRoutes";
 import { registerStaticFiles } from "./StaticCacheHeaders";
 import { SyncNotificationsInit } from "./restic/SyncNotifications";
 import { cleanupStaleWorkDirs } from "./restic/TempWorkDir";
-import { AuthWiringSetOTel } from "./users/AuthWiring";
+import {
+  AuthWiringSetOTel,
+  UsersRoutesOptionsBuild,
+} from "./users/AuthWiring";
 import { DbUtilsSetOTel } from "./utils-std-ts/DbUtils";
 import { DbInit } from "./utils-std-ts/DbInit";
 
@@ -131,7 +134,7 @@ Promise.resolve().then(async () => {
   // Register API routes
   await fastify.register(
     async (instance) => {
-      await new UsersRoutes().getRoutes(instance);
+      await new UsersRoutes().getRoutes(instance, UsersRoutesOptionsBuild());
     },
     { prefix: "/api/users" },
   );

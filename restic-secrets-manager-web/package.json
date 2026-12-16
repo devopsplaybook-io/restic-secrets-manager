@@ -21,7 +21,8 @@
     "nuxt": "^4.7.1",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47"
+    "vue": "^3.5.47",
+    "@devopsplaybook.io/common-utils": "^2.24.0"
   },
   "dependencies": {
     "@devopsplaybook.io/common-web": "^0.19.2",
