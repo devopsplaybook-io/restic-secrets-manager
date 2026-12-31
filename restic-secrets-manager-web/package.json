@@ -13,27 +13,27 @@
     "@eslint/js": "^10.0.1",
     "@nuxt/eslint-config": "^1.17.0",
     "@vite-pwa/nuxt": "^2.0.5",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
     "eslint": "^10.17.0",
     "happy-dom": "^21.0.4",
     "nuxt": "^4.7.1",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47",
-    "@devopsplaybook.io/common-utils": "^2.24.0"
+    "vue": "^3.5.48",
+    "@devopsplaybook.io/common-utils": "^2.25.0"
   },
   "dependencies": {
-    "@devopsplaybook.io/common-web": "^0.19.2",
-    "@pinia/nuxt": "^1.0.3",
-    "axios": "^1.22.0",
+    "@devopsplaybook.io/common-web": "^0.23.2",
+    "@pinia/nuxt": "^1.0.4",
+    "axios": "^1.23.0",
     "bootstrap-icons": "^1.13.2",
     "jwt-decode": "^4.0.0",
-    "pinia": "^4.1.0"
+    "pinia": "^4.1.1"
   },
   "overrides": {
-    "tar": "^8.1.8",
-    "minimatch": "^11.0.13"
+    "tar": "^8.2.3",
+    "minimatch": "^11.0.33"
   }
 }

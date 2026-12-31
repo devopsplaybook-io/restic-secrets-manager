@@ -176,6 +176,8 @@ The successful reload is logged as `Configuration reloaded: ...`. All other sett
 | `OPENTELEMETRY_COLLECTOR_HTTP_TRACES`  |                          | OTLP HTTP endpoint for traces                       |
 | `OPENTELEMETRY_COLLECTOR_HTTP_METRICS` |                          | OTLP HTTP endpoint for metrics                      |
 | `OPENTELEMETRY_COLLECTOR_HTTP_LOGS`    |                          | OTLP HTTP endpoint for logs                         |
+| `DB_TELEMETRY_MODE`                    | `parented`               | Database span policy inherited from `@devopsplaybook.io/common-utils` 2.25: `parented` traces only slow/failed parentless queries (as backdated root spans), `all` emits one span per call (the pre-2.25 behaviour), `off` emits none; applied at startup |
+| `DB_TELEMETRY_SLOW_THRESHOLD_MS`       | `50`                     | Threshold above which a parentless database call is traced in `parented` mode |
 
 ## Getting started
 
@@ -189,7 +191,7 @@ On first start, the application detects that no user exists and walks you throug
 
 See [docs/dev/README.md](./docs/dev/README.md) for the development setup (Node.js, pm2, dev server, per-component build/lint/test).
 
-**Dependency audit** — `npm audit --omit=dev` reports 0 advisories for both `restic-secrets-manager-server` and `restic-secrets-manager-web` (checked 2026-11-03). The server carries a scoped npm `overrides` entry (`@fastify/static` → `glob ^14.0.3`, which brings a fixed `minimatch`) as a temporary bridge until `@fastify/static` widens its own `glob` range; it is not a downgrade. `.github/audit-allowlist.json` is empty, and the remaining dev/build-only advisories (Nuxt, ESLint, Jest and their build-time dependencies) are reported but informational. The CI gate still fails only on unallowlisted high/critical *production* advisories.
+**Dependency audit** — `npm audit --omit=dev` reports no high or critical advisories for either `restic-secrets-manager-server` or `restic-secrets-manager-web` (checked 2026-12-31; the remaining findings are 2 moderate server and 8 moderate web advisories). The server carries a scoped npm `overrides` entry (`@fastify/static` → `glob ^14.0.9`, which brings the fixed `minimatch` 11.x) as a temporary bridge until `@fastify/static` widens its own `glob` range; it is not a downgrade. The web app carries `overrides` (`tar ^8.2.3`, `minimatch ^11.0.33`) and refreshes `node-forge` to 1.7.0 inside `listhen`'s own `^1.4.0` range, which clears the only high production advisory; the remaining moderates are `glob` findings whose only `npm audit` fix is a version downgrade. `.github/audit-allowlist.json` is empty, and the remaining dev/build-only advisories (Nuxt, ESLint, Jest and their build-time dependencies) are reported but informational. The CI gate still fails only on unallowlisted high/critical *production* advisories.
 
 ## Deployment
 
